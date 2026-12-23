@@ -3,6 +3,11 @@
 Provider-neutral TypeScript interfaces for text and structured LLM generation, with an OpenAI
 Responses API adapter.
 
+StoryScout applications supply prompts, schemas and model choices through the shared
+`LlmClient` interface. The adapter translates requests, handles provider errors through
+`LlmError` and returns the generated text or parsed value with provider, model and
+available request and token usage metadata.
+
 ## Usage
 
 ```ts
@@ -20,31 +25,28 @@ const result = await client.generateText({
 ```
 
 Use `generateStructured` with a JSON Schema and an optional runtime validator for typed JSON.
-Application code should depend on `LlmClient`; a future provider only needs to implement that
-interface. OpenAI responses are not stored unless `storeResponses: true` is explicitly selected.
+Pass `input`, `schemaName` and `schema`, then read the result from `value`. For plain text,
+read `result.text`. The OpenAI adapter sends `store: false` by default. Set
+`storeResponses: true` to opt in.
+
+## Versioning
+
+Version 1.0.0 establishes the shared public interface. Under semantic versioning,
+patches fix bugs, minor versions add compatible functionality and major versions
+signal breaking changes. The default branch, `main`, tracks the latest stable version.
+After release, pin `v1.0.0` for a reproducible checkout. See the
+[release notes](RELEASE_NOTES.md) for checkout and build instructions.
 
 ## Development
 
-```sh
-npm install
-npm run check
-```
-
-## Checkout layout
-
-The Editor currently depends on `file:../LLMCient`. Keep these repositories as
-siblings and preserve the local directory name `LLMCient` (including its spelling):
+Use Node.js 22.13+ within the 22.x line or Node.js 24+. From the client directory run
 
 ```sh
-git clone -b feature/initial-import git@github.com:tuachotu/storyscout-llm-client.git LLMCient
-git clone -b feature/initial-import git@github.com:tuachotu/storyscout-editor-service.git editor
-cd LLMCient
-npm ci
-npm run check
-cd ../editor
 npm ci
 npm run check
 ```
 
-Build the library before checking or running the Editor. Neither package is published
-to npm; the library's generated `dist` directory is built locally and excluded from Git.
+The check runs TypeScript checks, lint, formatting checks, tests and compilation.
+The package is private. Build locally to generate JavaScript and declarations in
+`dist/`. Preserve the sibling directory name `LLMCient` for existing consumers
+that resolve `file:../LLMCient`.
