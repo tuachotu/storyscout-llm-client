@@ -11,7 +11,7 @@ import type {
 } from './types.js';
 
 export interface OpenAiLlmClientOptions {
-  apiKey?: string;
+  apiKey: string;
   defaultModel: string;
   storeResponses?: boolean;
 }
@@ -28,7 +28,11 @@ interface OpenAiResponse {
   model: string;
   status?: string;
   output_text?: string;
-  error?: { message?: string } | null;
+  incomplete_details?: { reason?: string } | null;
+  reasoning?: OpenAI.Responses.Response['reasoning'];
+  text?: OpenAI.Responses.Response['text'];
+  conversation?: OpenAI.Responses.Response['conversation'];
+  error?: { code?: string; message?: string } | null;
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
@@ -42,46 +46,94 @@ export class OpenAiLlmClient implements LlmClient {
   private readonly storeResponses: boolean;
 
   constructor(options: OpenAiLlmClientOptions, responses?: ResponsesApi) {
+    if (!options.apiKey?.trim()) {
+      throw new LlmError('INVALID_REQUEST', 'An OpenAI API key is required');
+    }
     if (!options.defaultModel.trim()) {
       throw new LlmError('INVALID_REQUEST', 'A default OpenAI model is required');
     }
     this.defaultModel = options.defaultModel;
     this.storeResponses = options.storeResponses ?? false;
-    this.responses = responses ?? new OpenAI({ apiKey: options.apiKey }).responses;
+    this.responses = responses ?? new OpenAI({ apiKey: options.apiKey, logLevel: 'off' }).responses;
   }
 
   async generateText(request: TextGenerationRequest): Promise<TextGenerationResult> {
-    validateRequest(request);
-    const model = request.model ?? this.defaultModel;
-    try {
-      const response = await this.responses.create(
-        compact({
-          model,
-          input: request.input,
-          instructions: request.instructions,
-          max_output_tokens: request.maxOutputTokens,
-          temperature: request.temperature,
-          store: this.storeResponses,
-        }),
-        request.signal ? { signal: request.signal } : undefined,
-      );
-      const text = requireOutputText(response);
-      return { text, ...metadata(response, model) };
-    } catch (error) {
-      throw normalizeError(error);
-    }
+    return this.run('text', request, {}, (text, info) => ({ text, ...info }));
   }
 
   async generateStructured<T>(
     request: StructuredGenerationRequest<T>,
   ): Promise<StructuredGenerationResult<T>> {
-    validateRequest(request);
-    if (!request.schemaName.trim()) {
-      throw new LlmError('INVALID_REQUEST', 'A structured-output schema name is required');
-    }
+    return this.run(
+      'structured',
+      request,
+      {
+        text: {
+          format: {
+            type: 'json_schema',
+            name: request.schemaName,
+            strict: true,
+            schema: request.schema,
+          },
+        },
+      },
+      (text, info) => {
+        let parsed: unknown;
+        try {
+          parsed = JSON.parse(text);
+        } catch (error) {
+          throw new LlmError('INVALID_STRUCTURED_OUTPUT', 'Provider returned invalid JSON', {
+            cause: error,
+          });
+        }
+        let value: T;
+        try {
+          value = request.validate ? request.validate(parsed) : (parsed as T);
+        } catch (error) {
+          throw new LlmError(
+            'INVALID_STRUCTURED_OUTPUT',
+            'Provider output did not match the requested schema',
+            { cause: error },
+          );
+        }
+        return { value, ...info };
+      },
+    );
+  }
+
+  private async run<T>(
+    operation: 'text' | 'structured',
+    request: TextGenerationRequest,
+    extra: Record<string, unknown>,
+    finish: (text: string, info: GenerationMetadata) => T,
+  ): Promise<T> {
+    const start = performance.now();
     const model = request.model ?? this.defaultModel;
+    const { clientId, userId } = request;
+    const validClient = typeof clientId === 'string' && /^[a-z0-9_-]{1,64}$/.test(clientId);
+    const validUser =
+      typeof userId === 'string' &&
+      userId.length <= 400 &&
+      userId.trim().length > 0 &&
+      Array.from(userId).length <= 200;
+    let response: OpenAiResponse | undefined;
+    let failure: LlmError | undefined;
+    let providerError: InstanceType<typeof OpenAI.APIError> | undefined;
     try {
-      const response = await this.responses.create(
+      if (!validClient) throw new LlmError('INVALID_REQUEST', 'Invalid clientId');
+      if (!validUser) throw new LlmError('INVALID_REQUEST', 'Invalid userId');
+      validateRequest(request);
+      if (
+        operation === 'structured' &&
+        !(
+          'schemaName' in request &&
+          typeof request.schemaName === 'string' &&
+          request.schemaName.trim()
+        )
+      ) {
+        throw new LlmError('INVALID_REQUEST', 'A structured-output schema name is required');
+      }
+      response = await this.responses.create(
         compact({
           model,
           input: request.input,
@@ -89,41 +141,83 @@ export class OpenAiLlmClient implements LlmClient {
           max_output_tokens: request.maxOutputTokens,
           temperature: request.temperature,
           store: this.storeResponses,
-          text: {
-            format: {
-              type: 'json_schema',
-              name: request.schemaName,
-              strict: true,
-              schema: request.schema,
-            },
-          },
+          ...extra,
         }),
         request.signal ? { signal: request.signal } : undefined,
       );
-      const text = requireOutputText(response);
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(text);
-      } catch (error) {
-        throw new LlmError('INVALID_STRUCTURED_OUTPUT', 'Provider returned invalid JSON', {
-          cause: error,
-        });
-      }
-      let value: T;
-      try {
-        value = request.validate ? request.validate(parsed) : (parsed as T);
-      } catch (error) {
-        throw new LlmError(
-          'INVALID_STRUCTURED_OUTPUT',
-          'Provider output did not match the requested schema',
-          { cause: error },
-        );
-      }
-      return { value, ...metadata(response, model) };
+      return finish(requireOutputText(response), metadata(response, model));
     } catch (error) {
-      throw normalizeError(error);
+      failure = normalizeError(error);
+      if (error instanceof OpenAI.APIError) providerError = error;
+      throw failure;
+    } finally {
+      try {
+        const line = JSON.stringify({
+          event: failure ? 'llm.failed' : 'llm.completed',
+          clientId: validClient ? clientId : undefined,
+          userId: validUser ? userId : undefined,
+          provider: 'openai',
+          operation,
+          model,
+          durationMs: performance.now() - start,
+          response: response && responseMetadata(response),
+          error: failure && {
+            code: failure.code,
+            retryable: failure.retryable,
+            status: providerError?.status,
+            requestId: providerError?.requestID,
+            providerCode: safeCode(providerError?.code ?? response?.error?.code),
+            type: safeCode(providerError?.type),
+          },
+        });
+        if (failure) console.error(line);
+        else console.info(line);
+      } catch {
+        // Logging must never replace the generation result or its original error.
+      }
     }
   }
+}
+
+function safeCode(value: unknown) {
+  return typeof value === 'string' && /^[a-z][a-z0-9_]{0,79}$/.test(value) ? value : undefined;
+}
+
+// Project known operational fields. Arbitrary metadata, tools and schemas can echo user input.
+function responseMetadata(r: OpenAiResponse) {
+  const fields = [
+    'id',
+    '_request_id',
+    'object',
+    'model',
+    'status',
+    'created_at',
+    'completed_at',
+    'service_tier',
+    'temperature',
+    'top_p',
+    'top_logprobs',
+    'parallel_tool_calls',
+    'background',
+    'store',
+    'max_output_tokens',
+    'max_tool_calls',
+    'previous_response_id',
+    'truncation',
+    'tool_choice',
+  ];
+  return {
+    ...Object.fromEntries(
+      fields
+        .map((k): [string, unknown] => [k, Reflect.get(r, k) as unknown])
+        .filter(([, v]) => v === null || ['number', 'string', 'boolean'].includes(typeof v)),
+    ),
+    conversation_id: r.conversation?.id,
+    incomplete_details: r.incomplete_details && { reason: safeCode(r.incomplete_details.reason) },
+    reasoning: r.reasoning && { effort: r.reasoning.effort, summary: r.reasoning.summary },
+    text: r.text && { format: r.text.format?.type, verbosity: r.text.verbosity },
+    usage: r.usage,
+  };
 }
 
 function validateRequest(request: { input: string; maxOutputTokens?: number }): void {

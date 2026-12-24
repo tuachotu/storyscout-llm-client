@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Local 2.0.0 candidate adds per-request client and user identification and structured request logs.
+
 - Provider-neutral text and structured-generation interfaces are implemented.
 - OpenAI Responses API adapter supports strict JSON schemas and model selection.
 - Provider errors and response metadata are normalized behind library contracts.
@@ -9,7 +11,10 @@
 
 ## Validation
 
-- `npm run check` passes: typecheck, ESLint, Prettier, 5 Vitest tests, and production build.
+- `npm run check` passes: typecheck, ESLint, Prettier, 18 Vitest tests, and production build.
+
+Historical v1 checks
+
 - `npm audit --omit=dev` reports 0 vulnerabilities.
 - Full validation was re-run successfully on 2026-10-03.
 

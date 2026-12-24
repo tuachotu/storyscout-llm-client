@@ -1,6 +1,8 @@
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
 export interface GenerationOptions {
+  clientId: string;
+  userId: string;
   model?: string;
   instructions?: string;
   maxOutputTokens?: number;
