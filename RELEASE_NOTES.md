@@ -1,4 +1,11 @@
-# 1.0.0 — Initial shared release (pending)
+# 2.0.0 — Observability (unreleased)
+
+- Breaking change. Pass `clientName` and `apiKey` at construction. See the [host example](README.md#usage).
+- Text and structured calls emit JSON completion or failure events with elapsed milliseconds,
+  operational response metadata, full provider usage when available and normalized error details.
+- Generated results retain the v1 interface. Logs exclude content and credentials.
+
+# 1.0.0 — Initial shared release
 
 This release establishes the existing TypeScript API as the shared StoryScout LLM
 client baseline. It changes documentation and package version metadata only.
@@ -10,16 +17,14 @@ client baseline. It changes documentation and package version metadata only.
 
 ## Checkout and build
 
-For the current local candidate, run `git switch feature/008-llm-client-release`
-in the existing client checkout. Once the immutable release tag is published,
-use the following commands for a fresh checkout.
+For the released v1 baseline, use the following commands.
 
 ```sh
 git clone --branch v1.0.0 git@github.com:tuachotu/storyscout-llm-client.git LLMCient
 cd LLMCient
 ```
 
-With Node.js 22.13+ on the 22.x line or Node.js 24+, run these commands from either checkout.
+With Node.js 22.13+ on the 22.x line or Node.js 24+, run these commands from the checkout.
 
 ```sh
 npm ci

@@ -13,8 +13,12 @@ available request and token usage metadata.
 ```ts
 import { OpenAiLlmClient, type LlmClient } from '@storyscout/llm-client';
 
+const apiKey = process.env.OPENAI_API_KEY;
+if (!apiKey) throw new Error('Missing OpenAI key');
+
 const client: LlmClient = new OpenAiLlmClient({
-  apiKey: process.env.OPENAI_API_KEY,
+  clientName: 'homepro',
+  apiKey,
   defaultModel: 'your-model-id',
 });
 
@@ -29,12 +33,29 @@ Pass `input`, `schemaName` and `schema`, then read the result from `value`. For 
 read `result.text`. The OpenAI adapter sends `store: false` by default. Set
 `storeResponses: true` to opt in.
 
+## Observability in v2
+
+The host must pass a nonempty API key and a public service name. Only the host reads
+the key from its environment. Use non-sensitive model and client identifiers.
+Each generation writes one JSON line through `console.info` on success or
+`console.error` on failure. Duration includes validation and output parsing.
+
+```json
+{"event":"llm.completed","clientName":"fixture","provider":"openai","operation":"text","model":"test-model","durationMs":12,"response":{"id":"resp_1","model":"test-model","status":"completed","usage":{"input_tokens":10,"output_tokens":2,"total_tokens":12}}}
+{"event":"llm.failed","clientName":"fixture","provider":"openai","operation":"text","model":"test-model","durationMs":8,"error":{"code":"TIMEOUT","retryable":true}}
+```
+
+Logs include known operational response fields and the provider's complete usage
+object when available. Returned token counts keep the v1 shape. Unknown fields,
+custom metadata, prompts, schemas, output, credentials, raw headers and error
+messages are excluded. Treat caught exceptions and their causes as sensitive.
+
 ## Versioning
 
 Version 1.0.0 establishes the shared public interface. Under semantic versioning,
 patches fix bugs, minor versions add compatible functionality and major versions
 signal breaking changes. The default branch, `main`, tracks the latest stable version.
-After release, pin `v1.0.0` for a reproducible checkout. See the
+For the previous API, pin `v1.0.0` for a reproducible checkout. See the
 [release notes](RELEASE_NOTES.md) for checkout and build instructions.
 
 ## Development
