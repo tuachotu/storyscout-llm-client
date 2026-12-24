@@ -11,7 +11,6 @@ import type {
 } from './types.js';
 
 export interface OpenAiLlmClientOptions {
-  clientName: string;
   apiKey: string;
   defaultModel: string;
   storeResponses?: boolean;
@@ -42,16 +41,14 @@ interface OpenAiResponse {
 }
 
 export class OpenAiLlmClient implements LlmClient {
-  private readonly clientName: string;
   private readonly responses: ResponsesApi;
   private readonly defaultModel: string;
   private readonly storeResponses: boolean;
 
   constructor(options: OpenAiLlmClientOptions, responses?: ResponsesApi) {
-    if (!options.apiKey?.trim() || !options.clientName?.trim()) {
-      throw new LlmError('INVALID_REQUEST', 'A client name and OpenAI API key are required');
+    if (!options.apiKey?.trim()) {
+      throw new LlmError('INVALID_REQUEST', 'An OpenAI API key is required');
     }
-    this.clientName = options.clientName.trim();
     if (!options.defaultModel.trim()) {
       throw new LlmError('INVALID_REQUEST', 'A default OpenAI model is required');
     }
@@ -112,10 +109,19 @@ export class OpenAiLlmClient implements LlmClient {
   ): Promise<T> {
     const start = performance.now();
     const model = request.model ?? this.defaultModel;
+    const { clientId, userId } = request;
+    const validClient = typeof clientId === 'string' && /^[a-z0-9_-]{1,64}$/.test(clientId);
+    const validUser =
+      typeof userId === 'string' &&
+      userId.length <= 400 &&
+      userId.trim().length > 0 &&
+      Array.from(userId).length <= 200;
     let response: OpenAiResponse | undefined;
     let failure: LlmError | undefined;
     let providerError: InstanceType<typeof OpenAI.APIError> | undefined;
     try {
+      if (!validClient) throw new LlmError('INVALID_REQUEST', 'Invalid clientId');
+      if (!validUser) throw new LlmError('INVALID_REQUEST', 'Invalid userId');
       validateRequest(request);
       if (
         operation === 'structured' &&
@@ -148,7 +154,8 @@ export class OpenAiLlmClient implements LlmClient {
       try {
         const line = JSON.stringify({
           event: failure ? 'llm.failed' : 'llm.completed',
-          clientName: this.clientName,
+          clientId: validClient ? clientId : undefined,
+          userId: validUser ? userId : undefined,
           provider: 'openai',
           operation,
           model,

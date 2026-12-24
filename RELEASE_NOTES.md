@@ -1,6 +1,6 @@
 # 2.0.0 — Observability (unreleased)
 
-- Breaking change. Pass `clientName` and `apiKey` at construction. See the [host example](README.md#usage).
+- Breaking change. Pass `apiKey` and `defaultModel` at construction. Supply `clientId` and `userId` on every generation. See the [host example](README.md#usage).
 - Text and structured calls emit JSON completion or failure events with elapsed milliseconds,
   operational response metadata, full provider usage when available and normalized error details.
 - Generated results retain the v1 interface. Logs exclude content and credentials.
