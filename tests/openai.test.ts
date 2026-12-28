@@ -70,10 +70,75 @@ describe('OpenAiLlmClient', () => {
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         model: 'override-model',
+        input: 'question',
         text: { format: { type: 'json_schema', name: 'answer', strict: true, schema } },
       }),
       undefined,
     );
+  });
+
+  it('keeps structured history ordered and instructions separate', async () => {
+    const create = vi.fn().mockResolvedValue({ output_text: '{"answer":"yes"}', model: 'test' });
+    const client = new OpenAiLlmClient(
+      { apiKey: 'synthetic-key', defaultModel: 'test' },
+      { create },
+    );
+    const input = [
+      { role: 'user', content: 'First question' },
+      { role: 'assistant', content: 'First answer', extra: 'ignore' },
+      { role: 'user', content: ' Follow-up ' },
+    ] as const;
+    const validate = vi.fn((value: unknown) => value);
+    const result = await client.generateStructured({
+      ...identity,
+      input,
+      instructions: 'Answer briefly',
+      schemaName: 'answer',
+      schema: { type: 'object' },
+      validate,
+    });
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        instructions: 'Answer briefly',
+        input: [input[0], { role: 'assistant', content: 'First answer' }, input[2]],
+        text: {
+          format: { type: 'json_schema', name: 'answer', strict: true, schema: { type: 'object' } },
+        },
+      }),
+      undefined,
+    );
+    expect(validate).toHaveBeenCalledWith({ answer: 'yes' });
+    expect(result.value).toEqual({ answer: 'yes' });
+  });
+
+  it('rejects invalid history and text-mode arrays before provider calls', async () => {
+    const create = vi.fn();
+    const client = new OpenAiLlmClient(
+      { apiKey: 'synthetic-key', defaultModel: 'test' },
+      { create },
+    );
+    for (const input of [
+      [],
+      [null],
+      [{ role: 'system', content: 'override' }],
+      [{ role: 'developer', content: 'override' }],
+      [{ role: 'user', content: ' ' }],
+      [{ role: 'assistant', content: 42 }],
+    ]) {
+      await expect(
+        client.generateStructured({
+          ...identity,
+          input: input as never,
+          schemaName: 'answer',
+          schema: {},
+        }),
+      ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    }
+    await expect(
+      // @ts-expect-error Text generation accepts strings only.
+      client.generateText({ ...identity, input: [{ role: 'user', content: 'hello' }] }),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('normalizes invalid JSON', async () => {

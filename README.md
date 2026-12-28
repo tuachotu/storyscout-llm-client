@@ -89,6 +89,22 @@ Pass `input`, `schemaName` and `schema`, then read the result from `value`. For 
 read `result.text`. The OpenAI adapter sends `store: false` by default. Set
 `storeResponses: true` to opt in.
 
+For structured output, `input` also accepts a nonempty, ordered array of
+`ConversationMessage` objects. Supply prior turns followed by the current question.
+
+```ts
+const input = [
+  { role: 'user', content: 'What is a haiku?' },
+  { role: 'assistant', content: 'A short form of Japanese poetry.' },
+  { role: 'user', content: 'Can you give an example?' },
+] as const;
+```
+
+Pass trusted instructions separately in `instructions`. Only `user` and `assistant`
+roles with nonblank string content are accepted. The adapter forwards only those two
+fields and preserves order and whitespace. Invalid messages fail with
+`INVALID_REQUEST` before a provider call. `generateText` still takes a string.
+
 ## Observability in v2
 
 Only the host reads the key from its environment. Both IDs are logged verbatim

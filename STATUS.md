@@ -2,6 +2,8 @@
 
 ## Current state
 
+- Structured generation accepts ordered user and assistant messages or a string. Text generation remains string-only.
+
 - Local 2.0.0 candidate adds per-request client and user identification and structured request logs.
 
 - Provider-neutral text and structured-generation interfaces are implemented.
@@ -11,7 +13,7 @@
 
 ## Validation
 
-- `npm run check` passes: typecheck, ESLint, Prettier, 18 Vitest tests, and production build.
+- `npm run check` passes: typecheck, ESLint, Prettier, 20 Vitest tests, and production build.
 
 Historical v1 checks
 

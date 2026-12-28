@@ -103,7 +103,7 @@ export class OpenAiLlmClient implements LlmClient {
 
   private async run<T>(
     operation: 'text' | 'structured',
-    request: TextGenerationRequest,
+    request: TextGenerationRequest | StructuredGenerationRequest<unknown>,
     extra: Record<string, unknown>,
     finish: (text: string, info: GenerationMetadata) => T,
   ): Promise<T> {
@@ -122,7 +122,10 @@ export class OpenAiLlmClient implements LlmClient {
     try {
       if (!validClient) throw new LlmError('INVALID_REQUEST', 'Invalid clientId');
       if (!validUser) throw new LlmError('INVALID_REQUEST', 'Invalid userId');
-      validateRequest(request);
+      const input = validateInput(request.input, operation);
+      if (request.maxOutputTokens !== undefined && request.maxOutputTokens < 1) {
+        throw new LlmError('INVALID_REQUEST', 'maxOutputTokens must be positive');
+      }
       if (
         operation === 'structured' &&
         !(
@@ -136,7 +139,7 @@ export class OpenAiLlmClient implements LlmClient {
       response = await this.responses.create(
         compact({
           model,
-          input: request.input,
+          input,
           instructions: request.instructions,
           max_output_tokens: request.maxOutputTokens,
           temperature: request.temperature,
@@ -220,11 +223,32 @@ function responseMetadata(r: OpenAiResponse) {
   };
 }
 
-function validateRequest(request: { input: string; maxOutputTokens?: number }): void {
-  if (!request.input.trim()) throw new LlmError('INVALID_REQUEST', 'LLM input must not be empty');
-  if (request.maxOutputTokens !== undefined && request.maxOutputTokens < 1) {
-    throw new LlmError('INVALID_REQUEST', 'maxOutputTokens must be positive');
+function validateInput(input: unknown, operation: 'text' | 'structured') {
+  if (typeof input === 'string' && input.trim()) return input;
+  if (operation !== 'structured' || !Array.isArray(input) || input.length === 0) {
+    throw new LlmError('INVALID_REQUEST', 'Expected nonempty LLM input');
   }
+  const messages = [];
+  for (const message of input as unknown[]) {
+    if (
+      !message ||
+      typeof message !== 'object' ||
+      !('role' in message) ||
+      !('content' in message)
+    ) {
+      throw new LlmError('INVALID_REQUEST', 'Invalid conversation message');
+    }
+    const { role, content } = message;
+    if (
+      (role !== 'user' && role !== 'assistant') ||
+      typeof content !== 'string' ||
+      !content.trim()
+    ) {
+      throw new LlmError('INVALID_REQUEST', 'Invalid conversation message');
+    }
+    messages.push({ role, content });
+  }
+  return messages;
 }
 
 function requireOutputText(response: OpenAiResponse): string {

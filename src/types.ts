@@ -14,8 +14,13 @@ export interface TextGenerationRequest extends GenerationOptions {
   input: string;
 }
 
+export interface ConversationMessage {
+  readonly role: 'user' | 'assistant';
+  readonly content: string;
+}
+
 export interface StructuredGenerationRequest<T> extends GenerationOptions {
-  input: string;
+  input: string | readonly ConversationMessage[];
   schema: JsonSchema;
   schemaName: string;
   validate?: (value: unknown) => T;

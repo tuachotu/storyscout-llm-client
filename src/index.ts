@@ -1,6 +1,7 @@
 export { LlmError, type LlmErrorCode } from './errors.js';
 export { OpenAiLlmClient, type OpenAiLlmClientOptions } from './openai.js';
 export type {
+  ConversationMessage,
   GenerationMetadata,
   GenerationOptions,
   JsonSchema,
