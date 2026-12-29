@@ -112,7 +112,7 @@ messages are excluded. Treat caught exceptions and their causes as sensitive.
 
 Version 1.0.0 establishes the shared public interface. Under semantic versioning,
 patches fix bugs, minor versions add compatible functionality and major versions
-signal breaking changes. The default branch, `main`, tracks the latest stable version.
+signal breaking changes. The default branch contains the unreleased 2.0.0 API described in [SPEC.md](SPEC.md).
 For the previous API, pin `v1.0.0` for a reproducible checkout. See the
 [release notes](RELEASE_NOTES.md) for checkout and build instructions.
 
