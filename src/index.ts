@@ -5,6 +5,8 @@ export type {
   GenerationOptions,
   JsonSchema,
   LlmClient,
+  MessageContent,
+  MessagePart,
   StructuredGenerationRequest,
   StructuredGenerationResult,
   TextGenerationRequest,
