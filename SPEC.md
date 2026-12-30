@@ -29,3 +29,5 @@ image/webp or image/gif) and optional positive safe integer sizeBytes. The host 
 origins, count and byte budgets. The adapter preserves order in one user message, mapping text
 to input_text and images to input_image with automatic detail. No metadata is inserted into
 the prompt. Invalid inputs fail locally. Provider rejection follows the existing error contract.
+
+Recognized image retrieval errors map to IMAGE_UNAVAILABLE without the provider error or URL. Other rejections retain existing error categories.

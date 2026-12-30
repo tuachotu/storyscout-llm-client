@@ -311,6 +311,19 @@ function normalizeError(error: unknown): LlmError {
     });
   }
   if (error instanceof OpenAI.APIError) {
+    if (
+      error.status === 400 &&
+      [
+        'invalid_image_url',
+        'image_download_failed',
+        'failed_to_download_image',
+        'invalid_image',
+        'image_parse_error',
+      ].includes(error.code ?? '')
+    ) {
+      // The SDK error may include the complete bearer URL.
+      return new LlmError('IMAGE_UNAVAILABLE', 'Unable to read image');
+    }
     if (error.status === 401 || error.status === 403) {
       return new LlmError('AUTHENTICATION_FAILED', 'OpenAI authentication failed', {
         cause: error,

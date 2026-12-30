@@ -315,3 +315,27 @@ it('preserves image order and keeps metadata out of structured prompts', async (
   }
   expect(create).toHaveBeenCalledTimes(1);
 });
+
+it('classifies unavailable images without retaining the failing URL', async () => {
+  const create = vi
+    .fn()
+    .mockRejectedValue(
+      new OpenAI.APIError(
+        400,
+        { code: 'invalid_image_url', message: 'private-reference' },
+        'private-reference',
+        new Headers(),
+      ),
+    );
+  const client = new OpenAiLlmClient({ apiKey: 'fake', defaultModel: 'test' }, { create });
+  await expect(
+    client.generateText({
+      ...identity,
+      input: [{ type: 'image', url: 'https://example.org/a', mimeType: 'image/png' }],
+    }),
+  ).rejects.toMatchObject({
+    code: 'IMAGE_UNAVAILABLE',
+    message: 'Unable to read image',
+    retryable: false,
+  });
+});
