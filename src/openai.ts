@@ -4,6 +4,8 @@ import { LlmError } from './errors.js';
 import type {
   GenerationMetadata,
   LlmClient,
+  MessageContent,
+  MessagePart,
   StructuredGenerationRequest,
   StructuredGenerationResult,
   TextGenerationRequest,
@@ -136,7 +138,19 @@ export class OpenAiLlmClient implements LlmClient {
       response = await this.responses.create(
         compact({
           model,
-          input: request.input,
+          input:
+            typeof request.input === 'string'
+              ? request.input
+              : [
+                  {
+                    role: 'user',
+                    content: request.input.map((part) =>
+                      part.type === 'text'
+                        ? { type: 'input_text', text: part.text }
+                        : { type: 'input_image', image_url: part.url, detail: 'auto' },
+                    ),
+                  },
+                ],
           instructions: request.instructions,
           max_output_tokens: request.maxOutputTokens,
           temperature: request.temperature,
@@ -220,8 +234,30 @@ function responseMetadata(r: OpenAiResponse) {
   };
 }
 
-function validateRequest(request: { input: string; maxOutputTokens?: number }): void {
-  if (!request.input.trim()) throw new LlmError('INVALID_REQUEST', 'LLM input must not be empty');
+function validateRequest(request: { input: MessageContent; maxOutputTokens?: number }): void {
+  const { input } = request;
+  if (
+    typeof input === 'string'
+      ? !input.trim()
+      : !Array.isArray(input) ||
+        !input.length ||
+        input.some((part: MessagePart) => {
+          if (part?.type === 'text') return typeof part.text !== 'string' || !part.text.trim();
+          if (part?.type !== 'image' || typeof part.url !== 'string' || !URL.canParse(part.url))
+            return true;
+          const u = new URL(part.url);
+          return (
+            u.protocol !== 'https:' ||
+            !!u.username ||
+            !!u.password ||
+            !!u.hash ||
+            !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(part.mimeType) ||
+            (part.sizeBytes !== undefined &&
+              (!Number.isSafeInteger(part.sizeBytes) || part.sizeBytes < 1))
+          );
+        })
+  )
+    throw new LlmError('INVALID_REQUEST', 'Invalid LLM input');
   if (request.maxOutputTokens !== undefined && request.maxOutputTokens < 1) {
     throw new LlmError('INVALID_REQUEST', 'maxOutputTokens must be positive');
   }

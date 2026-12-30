@@ -285,3 +285,33 @@ describe('request identity', () => {
     }
   });
 });
+
+it('preserves image order and keeps metadata out of structured prompts', async () => {
+  const create = vi
+    .fn()
+    .mockResolvedValue({ id: 'resp', model: 'test', output_text: '{"message":"ok"}' });
+  const client = new OpenAiLlmClient({ apiKey: 'fake', defaultModel: 'test' }, { create });
+  const image = {
+    type: 'image' as const,
+    url: 'https://example.org/a.png',
+    mimeType: 'image/png',
+    sizeBytes: 10,
+  };
+  const result = await client.generateStructured({
+    ...identity,
+    input: [image, { type: 'text', text: 'check' }, image],
+    schemaName: 'check',
+    schema: { type: 'object' },
+  });
+  expect(result.value).toEqual({ message: 'ok' });
+  const mapped = { type: 'input_image', image_url: image.url, detail: 'auto' };
+  expect((create.mock.calls[0]?.[0] as { input: unknown }).input).toEqual([
+    { role: 'user', content: [mapped, { type: 'input_text', text: 'check' }, mapped] },
+  ]);
+  for (const url of ['http://example.org', 'data:image/png;base64,a', 'https://name@example.org']) {
+    await expect(
+      client.generateText({ ...identity, input: [{ ...image, url }] }),
+    ).rejects.toMatchObject({ code: 'INVALID_REQUEST' });
+  }
+  expect(create).toHaveBeenCalledTimes(1);
+});

@@ -129,3 +129,9 @@ The check runs TypeScript checks, lint, formatting checks, tests and compilation
 The package is private. Build locally to generate JavaScript and declarations in
 `dist/`. Preserve the sibling directory name `LLMCient` for existing consumers
 that resolve `file:../LLMCient`.
+
+## Image inputs
+
+Both generation methods accept an ordered array in place of a string. For example,
+use `input: [{ type: 'text', text: 'Describe the surface' }, { type: 'image', url, mimeType: 'image/png' }]`.
+Only supply trusted HTTPS references that the provider can fetch. See [the contract](SPEC.md).

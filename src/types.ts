@@ -1,3 +1,8 @@
+export type MessagePart =
+  | { type: 'text'; text: string }
+  | { type: 'image'; url: string; mimeType: string; sizeBytes?: number };
+export type MessageContent = string | readonly MessagePart[];
+
 export type JsonSchema = Readonly<Record<string, unknown>>;
 
 export interface GenerationOptions {
@@ -11,11 +16,11 @@ export interface GenerationOptions {
 }
 
 export interface TextGenerationRequest extends GenerationOptions {
-  input: string;
+  input: MessageContent;
 }
 
 export interface StructuredGenerationRequest<T> extends GenerationOptions {
-  input: string;
+  input: MessageContent;
   schema: JsonSchema;
   schemaName: string;
   validate?: (value: unknown) => T;

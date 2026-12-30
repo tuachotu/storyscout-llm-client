@@ -20,3 +20,12 @@ Both methods require nonblank input, clientId matching `^[a-z0-9_-]{1,64}$` and 
 Completion events use console.info and failures use console.error. Events include elapsed time, valid identity fields and selected operational metadata. Use opaque IDs because valid values are logged verbatim. The adapter excludes prompts, output text and credentials from these events. Logging failures do not change the generation result.
 
 The package provides no HTTP listener, conversation store or session lifecycle. Callers supply all context for each request.
+
+## MessageContent in unreleased 2.0.0
+
+Input is a nonblank string or a nonempty array of MessagePart. Text parts carry nonblank text.
+Image parts carry an HTTPS url without credentials or fragment, mimeType (image/png, image/jpeg,
+image/webp or image/gif) and optional positive safe integer sizeBytes. The host enforces trusted
+origins, count and byte budgets. The adapter preserves order in one user message, mapping text
+to input_text and images to input_image with automatic detail. No metadata is inserted into
+the prompt. Invalid inputs fail locally. Provider rejection follows the existing error contract.
